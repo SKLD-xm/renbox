@@ -15,13 +15,10 @@ init python:
 
     class RenboxDisplayable(renpy.Displayable):
 
-        def _generate(self, x, y):
-            x = int(x)
-            y = int(y)
-            self.workspace[x+600*y] = 0x01
-            print(x+600*y)
-
-        def __init__(self, w, h, **kwargs):
+        def _generate(self, x: int, y: int):
+            self.workspace[x + 600*y] = 0x01
+            
+        def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
             self.width: int = w
             self.height: int = h
@@ -34,7 +31,7 @@ init python:
                     True
                 ), 
                 'cursor': External(
-                    Text('at (0, 0)', size=14, color='#FFF'), 
+                    Text('...', size=14, color='#FFF'), 
                     (w/2 - 300, h/2 + 315), 
                     False
                 )
@@ -53,7 +50,10 @@ init python:
             } 
 
             self.workspace: bytearray = bytearray(600*600)
-
+            self.workspace_surface: pygame.Surface = pygame.image.frombuffer(self.workspace, (600, 600), 'P')
+            self.workspace_surface.set_palette(
+                (128, 128, 128)
+            )
         
         def render(self, width, height, st, at):
             r: renpy.Render = renpy.Render(self.width, self.height)
@@ -67,13 +67,20 @@ init python:
 
         def event(self, ev, x, y, st):
             x, y = int(x), int(y)
-            bx, by = x - (self.width // 2 - 300), y - (self.height // 2 - 300)
+            bx, by = x - (self.width//2 - 300), y - (self.height//2 - 300)
+            in_bound: bool = bx in range(600) and by in range (600)  
+            if not in_bound:
+                return None
             match ev.type:
-                case pygame.MOUSEBUTTONDOWN:
-                    # self._generate(x, y)
-                    pass
-                case pygame.MOUSEMOTION:
-                    self.exts_dynamic['cursor'].obj.set_text(f'{{color={'#FFF' if bx in range(600) and by in range (600) else '#777'}}}at ({bx}, {by}){{/color}}')
+                case pygame.MOUSEBUTTONDOWN | pygame.MOUSEMOTION:
+                    if ev.type == pygame.MOUSEBUTTONDOWN:
+                        self._generate(bx, by)
+                    self.exts_dynamic['cursor'].obj.set_text(
+                        '{color=#FFF}'
+                        f'at ({bx}, {by})'
+                        f'\nself.workspace[{bx + 600*by}]: {self.workspace[bx + 600*by]}'
+                        '{/color}'
+                    )    
             return None
 
 screen game:
