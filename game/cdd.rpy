@@ -14,6 +14,13 @@ init python:
         isRightAligned: bool = False
 
     class RenboxDisplayable(renpy.Displayable):
+
+        def _generate(self, x, y):
+            x = int(x)
+            y = int(y)
+            self.workspace[x+600*y] = 0x01
+            print(x+600*y)
+
         def __init__(self, w, h, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
             self.width: int = w
@@ -21,10 +28,15 @@ init python:
             
             self.exts: dict[str, External] = {
                 'info': External(
-                    Text('renˈbox {color=#AAA}version 1{/color}', size=14, color='#FFF'), 
-                    (w / 2 + 300, h/2 + 315), 
+                    Text('renˈbox {color=#AAA}for taiyaki!{/color}', size=14, color='#FFF'), 
+                    (w/2 + 300, h/2 + 315), 
                     True,
                     True
+                ), 
+                'cursor': External(
+                    Text('at (0, 0)', size=14, color='#FFF'), 
+                    (w/2 - 300, h/2 + 315), 
+                    False
                 )
             }
 
@@ -40,7 +52,7 @@ init python:
                 k: v for k, v in self.exts.items() if not v.static
             } 
 
-            self.workspace = bytearray(600*600)
+            self.workspace: bytearray = bytearray(600*600)
 
         
         def render(self, width, height, st, at):
@@ -50,11 +62,18 @@ init python:
                 r_ext = renpy.render(_.obj, self.width, self.height, st, at)
                 r.blit(r_ext, ((_.pos[0] - r_ext.get_size()[0], _.pos[1]) if _.isRightAligned else _.pos))
 
-
             r.blit(self.cache_ext, (0, 0))
             return r
 
         def event(self, ev, x, y, st):
+            x, y = int(x), int(y)
+            bx, by = x - (self.width // 2 - 300), y - (self.height // 2 - 300)
+            match ev.type:
+                case pygame.MOUSEBUTTONDOWN:
+                    # self._generate(x, y)
+                    pass
+                case pygame.MOUSEMOTION:
+                    self.exts_dynamic['cursor'].obj.set_text(f'{{color={'#FFF' if bx in range(600) and by in range (600) else '#777'}}}at ({bx}, {by}){{/color}}')
             return None
 
 screen game:
