@@ -7,6 +7,25 @@ init python:
     config.gl_resize = False
     config.nearest_neighbor = True
 
+    renpy.register_shader('renbox.super', glsl=300, variables='''
+        uniform sampler2D tex0;
+        uniform vec2 lod;
+        in vec2 a_tex_coord;
+        out vec2 v_tex_coord;
+    ''', vertex_300=''' 
+        v_tex_coord = a_tex_coord;
+    ''', fragment_300='''
+        ivec2 P = ivec2(v_tex_coord * lod);
+        uvec4 unpacked = uvec4(round(texelFetch(tex0, P, 0) * 255));
+        vec4 color = vec4(0.0);  
+        switch (unpacked.r) {
+            case 0xFFu:
+                color = vec4(1.0, 0.0, 0.0, 1.0);
+                break;
+        }
+        fragment_color = color;
+    ''') 
+
     @dataclass
     class External:
         obj: renpy.Displayable
@@ -14,13 +33,13 @@ init python:
         static: bool
         isRightAligned: bool = False
 
-    class Material(IntEnum):
-        SAND = 0xFFFFFFFF
+    class Powder(IntEnum):
+        POWDER = 0x000000FF
 
     class RenboxDisplayable(renpy.Displayable):
 
         def _generate(self, x: int, y: int) -> None:
-            self.workspace[x + 600*y] = Material.SAND
+            self.workspace[x + 600*y] = Powder.POWDER
             
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
@@ -53,13 +72,20 @@ init python:
                 k: v for k, v in self.exts.items() if not v.static
             } 
 
-            self.workspace = memoryview(bytearray(600*600*4)).cast('I')
+            self.workbuffer = bytearray(600*600*4)
+            self.workspace = memoryview(self.workbuffer).cast('I')
 
         def render(self, width, height, st, at):
             r: renpy.Render = renpy.Render(self.width, self.height)
 
-            workspace_tx: renpy.Render = renpy.load_rgba(bytes(self.workspace), (600, 600))
-            r.blit(workspace_tx, (self.width/2 - 300, self.height/2 - 300))
+            workspace_tx: Any = renpy.load_rgba(self.workbuffer, (600, 600))
+
+            pseudo: renpy.Render = renpy.Render(600, 600)
+            pseudo.blit(workspace_tx, (0,0))
+            pseudo.add_shader('renbox.super')
+            pseudo.add_uniform('lod', (600.0, 600.0))
+            
+            r.blit(pseudo, (self.width/2 - 300, self.height/2 - 300))
 
             for _ in self.exts_dynamic.values():
                 r_ext = renpy.render(_.obj, self.width, self.height, st, at)
@@ -71,7 +97,7 @@ init python:
         def event(self, ev, x, y, st):
             x, y = int(x), int(y)
             bx, by = x - (self.width//2 - 300), y - (self.height//2 - 300)
-            in_bound: bool = bx in range(600) and by in range (600)  
+            in_bound: bool = 0 <= bx < 600 and 0 <= by < 600
             if not in_bound:
                 return None
             match ev.type:
