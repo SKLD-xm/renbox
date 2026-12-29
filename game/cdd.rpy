@@ -1,5 +1,6 @@
 init python:
     from dataclasses import dataclass
+    from enum import IntEnum
     import math
     import pygame
 
@@ -13,10 +14,13 @@ init python:
         static: bool
         isRightAligned: bool = False
 
+    class Material(IntEnum):
+        SAND = 0xFFFFFFFF
+
     class RenboxDisplayable(renpy.Displayable):
 
-        def _generate(self, x: int, y: int):
-            self.workspace[x + 600*y] = 0xFF
+        def _generate(self, x: int, y: int) -> None:
+            self.workspace[x + 600*y] = Material.SAND
             
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
@@ -49,19 +53,13 @@ init python:
                 k: v for k, v in self.exts.items() if not v.static
             } 
 
-            self.workspace: bytearray = bytearray(600*600)
-            self.workspace_surface: pygame.Surface = pygame.Surface((600, 600), 0, 8)
-            b = self.workspace_surface.convert(depth=8, flags=0)
-            print(self.workspace_surface.get_pitch())
-            self.workspace_surface_buffer: pygame.BufferProxy = self.workspace_surface.get_buffer()
+            self.workspace = memoryview(bytearray(600*600*4)).cast('I')
 
         def render(self, width, height, st, at):
             r: renpy.Render = renpy.Render(self.width, self.height)
 
-
-            # self.workspace_surface_buffer[:] = self.workspace
-            # self.workspace_surface_buffer.release()
-            # r.blit(self.workspace_surface, (0, 0))
+            workspace_tx: renpy.Render = renpy.load_rgba(bytes(self.workspace), (600, 600))
+            r.blit(workspace_tx, (self.width/2 - 300, self.height/2 - 300))
 
             for _ in self.exts_dynamic.values():
                 r_ext = renpy.render(_.obj, self.width, self.height, st, at)
@@ -83,7 +81,7 @@ init python:
                     self.exts_dynamic['cursor'].obj.set_text(
                         '{color=#FFF}'
                         f'at ({bx}, {by})'
-                        f'\nself.workspace[{bx + 600*by}]: {self.workspace[bx + 600*by]}'
+                        f'\nself.workspace[{bx + 600*by}]: {self.workspace[bx + 600*by]:x}'
                         '{/color}'
                     )    
             return None
