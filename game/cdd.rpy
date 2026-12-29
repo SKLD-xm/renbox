@@ -16,7 +16,7 @@ init python:
     class RenboxDisplayable(renpy.Displayable):
 
         def _generate(self, x: int, y: int):
-            self.workspace[x + 600*y] = 0x01
+            self.workspace[x + 600*y] = 0xFF
             
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
@@ -50,13 +50,18 @@ init python:
             } 
 
             self.workspace: bytearray = bytearray(600*600)
-            self.workspace_surface: pygame.Surface = pygame.image.frombuffer(self.workspace, (600, 600), 'P')
-            self.workspace_surface.set_palette(
-                (128, 128, 128)
-            )
-        
+            self.workspace_surface: pygame.Surface = pygame.Surface((600, 600), 0, 8)
+            b = self.workspace_surface.convert(depth=8, flags=0)
+            print(self.workspace_surface.get_pitch())
+            self.workspace_surface_buffer: pygame.BufferProxy = self.workspace_surface.get_buffer()
+
         def render(self, width, height, st, at):
             r: renpy.Render = renpy.Render(self.width, self.height)
+
+
+            # self.workspace_surface_buffer[:] = self.workspace
+            # self.workspace_surface_buffer.release()
+            # r.blit(self.workspace_surface, (0, 0))
 
             for _ in self.exts_dynamic.values():
                 r_ext = renpy.render(_.obj, self.width, self.height, st, at)
