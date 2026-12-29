@@ -34,7 +34,7 @@ init python:
         isRightAligned: bool = False
 
     class Powder(IntEnum):
-        POWDER = 0x000000FF
+        POWDER = 0xFF0000FF
 
     class RenboxDisplayable(renpy.Displayable):
 
@@ -82,6 +82,7 @@ init python:
 
             pseudo: renpy.Render = renpy.Render(600, 600)
             pseudo.blit(workspace_tx, (0,0))
+            pseudo.mesh = True
             pseudo.add_shader('renbox.super')
             pseudo.add_uniform('lod', (600.0, 600.0))
             
