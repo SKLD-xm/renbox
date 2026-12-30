@@ -19,7 +19,7 @@ init python:
         uvec4 unpacked = uvec4(round(texelFetch(tex0, P, 0) * 255));
         vec4 color = vec4(0.0);  
         switch (unpacked.r) {
-            case 0xFFu:
+            case 0xFFu: // POWDER
                 color = vec4(1.0, 0.0, 0.0, 1.0);
                 break;
         }
@@ -34,6 +34,7 @@ init python:
         isRightAligned: bool = False
 
     class Powder(IntEnum):
+        NONE = 0x00000000
         POWDER = 0xFF0000FF
 
     class RenboxDisplayable(renpy.Displayable):
@@ -72,8 +73,12 @@ init python:
                 k: v for k, v in self.exts.items() if not v.static
             } 
 
-            self.workbuffer = bytearray(600*600*4)
-            self.workspace = memoryview(self.workbuffer).cast('I')
+            self.workbuffer: bytearray = bytearray(600*600*4)
+            self.workspace: memoryview = memoryview(self.workbuffer).cast('I')
+
+            ## input variables
+            self.mouse_held: bool = False
+            self.mouse_df: tuple[int, int] = (0, 0)
 
         def render(self, width, height, st, at):
             r: renpy.Render = renpy.Render(self.width, self.height)
@@ -97,20 +102,42 @@ init python:
 
         def event(self, ev, x, y, st):
             x, y = int(x), int(y)
-            bx, by = x - (self.width//2 - 300), y - (self.height//2 - 300)
-            in_bound: bool = 0 <= bx < 600 and 0 <= by < 600
+            x1, y1 = x - (self.width//2 - 300), y - (self.height//2 - 300)
+            in_bound: bool = 0 <= x1 < 600 and 0 <= y1 < 600
             if not in_bound:
                 return None
             match ev.type:
-                case pygame.MOUSEBUTTONDOWN | pygame.MOUSEMOTION:
-                    if ev.type == pygame.MOUSEBUTTONDOWN:
-                        self._generate(bx, by)
-                    self.exts_dynamic['cursor'].obj.set_text(
-                        '{color=#FFF}'
-                        f'at ({bx}, {by})'
-                        f'\nself.workspace[{bx + 600*by}]: {self.workspace[bx + 600*by]:x}'
-                        '{/color}'
-                    )    
+                case pygame.MOUSEBUTTONDOWN:
+                    self._generate(x1, y1)
+                    self.mouse_held = True
+                case pygame.MOUSEMOTION:
+                    if self.mouse_held:
+                        # bresenham's line algorithm, adapted from C to Python (https://zingl.github.io/bresenham.html):
+                        x0, y0 = self.mouse_df[0], self.mouse_df[1]
+                        dx, sx = abs(x1 - x0), 1 if x0 < x1 else -1
+                        dy, sy = -abs(y1 - y0), 1 if y0 < y1 else -1
+                        D = dy + dx
+                        while True:
+                            self._generate(x0, y0)
+                            if x0 == x1 and y0 == y1: break
+                            D2 = D*2
+                            if D2 >= dy:
+                                D += dy
+                                x0 += sx
+                            if D2 <= dx:
+                                D += dx
+                                y0 += sy
+                            
+                case pygame.MOUSEBUTTONUP:
+                    self.mouse_held = False
+            self.exts_dynamic['cursor'].obj.set_text(
+                '{color=#FFF}'
+                f'at ({x1}, {y1})'
+                f'\nself.workspace[{x1 + 600*y1}]: {self.workspace[x1 + 600*y1]:x}'
+                f'\nself.mouse_df={self.mouse_df}'
+                '{/color}'
+            )    
+            self.mouse_df = (x1, y1)
             return None
 
 screen game:
