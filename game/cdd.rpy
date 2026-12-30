@@ -21,7 +21,7 @@ init python:
         vec4 color = vec4(0.0);  
         switch (unpacked.r) {
             case 0xFFu: // POWDER
-                color = vec4(1.0, 0.0, 0.0, 1.0);
+                color = vec4(1.0, 0.8, 0.4, 1.0);
                 break;
         }
         fragment_color = color;
@@ -57,7 +57,6 @@ init python:
                     y0 += sy   
 
     class RenboxDisplayable(renpy.Displayable):
-
         def _generate(self, x: int, y: int) -> None:
             idx: int = x + 600*y
             if self.particle_count >= self.MAX_PARTICLES or self.workspace[idx] != Powder.NONE:
@@ -69,41 +68,46 @@ init python:
         
         def _tick(self) -> None:
             ws = self.workspace
-            vy = self.field_vy
+            field_vy = self.field_vy
+            real = self.real
+            particle_count = self.particle_count
+            MAX_TO_NEXT_PIXEL = self.MAX_TO_NEXT_PIXEL
+            GRAVITY = self.GRAVITY
             
-            for _ in range(self.particle_count):
-                idx = self.real[_]
-                v = min(127, vy[idx] + self.GRAVITY)
-                vy[idx] = v
-                path_length = v >> self.MAX_TO_NEXT_PIXEL
-                if path_length <= 0:
+            for _ in range(particle_count):
+                idx = real[_]
+                v = field_vy[idx] + GRAVITY
+                if v > 127:
+                    v = 127
+                jump = v >> MAX_TO_NEXT_PIXEL
+                if jump <= 0:
+                    field_vy[idx] = v
                     continue
-
-                for n in range(path_length):
+                idx_0 = idx
+                current_element = ws[idx]
+                for n in range(jump):
                     if idx >= 599*599:
-                        vy[idx] = 0
+                        v = 0x0
                         break
                     new_idx = idx + 600
-                    if ws[new_idx] == Powder.NONE:
-                        ws[new_idx] = self.workspace[idx]
-                        ws[idx] = Powder.NONE
-                        vy[new_idx] = v  
-                        vy[idx] = -0x80
+                    if ws[new_idx] == 0x0:
                         idx = new_idx
                     else:
-                        vy[idx] = 0
+                        v = 0x0
                         break
-                
-                self.real[_] = idx
-
-
+                if idx != idx_0:
+                    ws[idx] = current_element
+                    ws[idx_0] = 0x0
+                    field_vy[idx_0] = -0x80
+                    real[_] = idx
+                field_vy[idx] = v
                 
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
             self.width: int = w
             self.height: int = h
             
-            self.MAX_PARTICLES = 4096
+            self.MAX_PARTICLES = 2**14
             self.particle_count = 0
 
             self.GRAVITY = 6
