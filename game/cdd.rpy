@@ -3,6 +3,7 @@ init python:
     from enum import IntEnum
     import math
     import pygame
+    import array
 
     config.gl_resize = False
     config.nearest_neighbor = True
@@ -58,13 +59,56 @@ init python:
     class RenboxDisplayable(renpy.Displayable):
 
         def _generate(self, x: int, y: int) -> None:
-            self.workspace[x + 600*y] = Powder.POWDER
+            idx: int = x + 600*y
+            if self.particle_count >= self.MAX_PARTICLES or self.workspace[idx] != Powder.NONE:
+                return
+            self.field_vy[idx] = 0x0
+            self.workspace[idx] = Powder.POWDER
+            self.real[self.particle_count] = idx
+            self.particle_count += 1
+        
+        def _tick(self) -> None:
+            ws = self.workspace
+            vy = self.field_vy
+            
+            for _ in range(self.particle_count):
+                idx = self.real[_]
+                v = min(127, vy[idx] + self.GRAVITY)
+                vy[idx] = v
+                path_length = v >> self.MAX_TO_NEXT_PIXEL
+                if path_length <= 0:
+                    continue
 
+                for n in range(path_length):
+                    if idx >= 599*599:
+                        vy[idx] = 0
+                        break
+                    new_idx = idx + 600
+                    if ws[new_idx] == Powder.NONE:
+                        ws[new_idx] = self.workspace[idx]
+                        ws[idx] = Powder.NONE
+                        vy[new_idx] = v  
+                        vy[idx] = -0x80
+                        idx = new_idx
+                    else:
+                        vy[idx] = 0
+                        break
+                
+                self.real[_] = idx
+
+
+                
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
             self.width: int = w
             self.height: int = h
             
+            self.MAX_PARTICLES = 4096
+            self.particle_count = 0
+
+            self.GRAVITY = 6
+            self.MAX_TO_NEXT_PIXEL = 4
+
             self.exts: dict[str, External] = {
                 'info': External(
                     Text('renˈbox {color=#AAA}for taiyaki!{/color}', size=14, color='#FFF'), 
@@ -91,14 +135,19 @@ init python:
                 k: v for k, v in self.exts.items() if not v.static
             } 
 
+            
             self.workbuffer: bytearray = bytearray(600*600*4)
+            
             self.workspace: memoryview = memoryview(self.workbuffer).cast('I')
-
+            self.real: memoryview = memoryview(bytearray(self.MAX_PARTICLES*4)).cast('I')
+            self.field_vy = array.array('b', [-128] * 360_000)
+            
             ## input variables
             self.mouse_held: bool = False
             self.mouse_df: tuple[int, int] = (0, 0)
 
         def render(self, width, height, st, at):
+            self._tick()
             r: renpy.Render = renpy.Render(self.width, self.height)
 
             workspace_tx: Any = renpy.load_rgba(self.workbuffer, (600, 600))
@@ -116,6 +165,8 @@ init python:
                 r.blit(r_ext, ((_.pos[0] - r_ext.get_size()[0], _.pos[1]) if _.isRightAligned else _.pos))
 
             r.blit(self.cache_ext, (0, 0))
+
+            renpy.redraw(self, 0)
             return r
 
         def event(self, ev, x, y, st):
@@ -139,6 +190,7 @@ init python:
                 f'at ({x1}, {y1})'
                 f'\nself.workspace[{x1 + 600*y1}]: {self.workspace[x1 + 600*y1]:x}'
                 f'\nself.mouse_df={self.mouse_df}'
+                f'\n{self.particle_count}/{self.MAX_PARTICLES} part.'
                 '{/color}'
             )    
             self.mouse_df = (x1, y1)
