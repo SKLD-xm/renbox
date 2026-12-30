@@ -17,11 +17,12 @@ init python:
         v_tex_coord = a_tex_coord;
     ''', fragment_300='''
         ivec2 P = ivec2(v_tex_coord * lod);
-        uvec4 unpacked = uvec4(round(texelFetch(tex0, P, 0) * 255));
+        vec4 raw = texelFetch(tex0, P, 0);
+        uvec4 unpacked = uvec4(round(raw) * 255);
         vec4 color = vec4(0.0);  
         switch (unpacked.r) {
             case 0xFFu: // POWDER
-                color = vec4(1.0, 0.8, 0.4, 1.0);
+                color = vec4(1.0, 0.8 * raw.b, 0.4, 1.0);
                 break;
         }
         fragment_color = color;
@@ -35,8 +36,8 @@ init python:
         isRightAligned: bool = False
 
     class Powder(IntEnum):
-        NONE = 0x00000000
-        POWDER = 0xFF0000FF
+        NONE = 0x00
+        POWDER = 0xFF
 
     class Utility():
         # Bresenham's line algorithm, adapted from C to Python (https://zingl.github.io/bresenham.html):    
@@ -62,7 +63,7 @@ init python:
             if self.particle_count >= self.MAX_PARTICLES or self.workspace[idx] != Powder.NONE:
                 return
             self.field_vy[idx] = 0x0
-            self.workspace[idx] = Powder.POWDER
+            self.workspace[idx] = (Powder.POWDER << 24) | (renpy.random.randint(200, 255) << 16) | (0x0 << 8) | 0xFF
             self.real[self.particle_count] = idx
             self.particle_count += 1
         
