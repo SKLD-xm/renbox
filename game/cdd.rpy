@@ -71,7 +71,7 @@ init python:
             field_vy = self.field_vy
             real = self.real
             particle_count = self.particle_count
-            MAX_TO_NEXT_PIXEL = self.MAX_TO_NEXT_PIXEL
+            MASS = self.MASS
             GRAVITY = self.GRAVITY
             
             for _ in range(particle_count):
@@ -84,7 +84,7 @@ init python:
                         field_vy[idx] = -0x80
                         idx -= 1
                         real[_] = idx
-                    if ws[idx+1] == 0x0 and ws[idx+601] == 0x0:
+                    elif ws[idx+1] == 0x0 and ws[idx+601] == 0x0:
                         ws[idx+1] = ws[idx]
                         ws[idx] = 0x0
                         field_vy[idx+1] = 0
@@ -95,7 +95,7 @@ init python:
                 v = field_vy[idx] + GRAVITY
                 if v > 127:
                     v = 127
-                jump = v >> MAX_TO_NEXT_PIXEL
+                jump = v >> MASS[ws[idx] & 0xFF]
                 if jump <= 0:
                     field_vy[idx] = v
                     continue
@@ -109,7 +109,9 @@ init python:
                     if ws[new_idx] == 0x0:
                         idx = new_idx
                     else:
-                        v = 0x0
+                        v = field_vy[new_idx]
+                        if v < 0:
+                            v = 0
                         break
                 if idx != idx_0:
                     ws[idx] = current_element
@@ -127,8 +129,11 @@ init python:
             self.MAX_PARTICLES = 2**14
             self.particle_count = 0
 
-            self.GRAVITY = 6
-            self.MAX_TO_NEXT_PIXEL = 4
+            self.GRAVITY = 2
+
+            # material properties #
+            self.MASS = bytearray(256)
+            self.MASS[Powder.POWDER & 0xFF] = 4
 
             self.exts: dict[str, External] = {
                 'info': External(
