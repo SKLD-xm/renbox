@@ -37,11 +37,29 @@ init python:
         NONE = 0x00000000
         POWDER = 0xFF0000FF
 
+    class Utility():
+        # Bresenham's line algorithm, adapted from C to Python (https://zingl.github.io/bresenham.html):    
+        @staticmethod   
+        def _bresenham_call(x0: int, y0: int, x1: int, y1: int, f) -> None: 
+            dx, sx = abs(x1 - x0), 1 if x0 < x1 else -1
+            dy, sy = -abs(y1 - y0), 1 if y0 < y1 else -1
+            D = dy + dx
+            while True:
+                f(x0, y0)
+                if x0 == x1 and y0 == y1: break
+                D2 = D*2
+                if D2 >= dy:
+                    D += dy
+                    x0 += sx
+                if D2 <= dx:
+                    D += dx
+                    y0 += sy   
+
     class RenboxDisplayable(renpy.Displayable):
 
         def _generate(self, x: int, y: int) -> None:
             self.workspace[x + 600*y] = Powder.POWDER
-            
+
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
             self.width: int = w
@@ -112,22 +130,8 @@ init python:
                     self.mouse_held = True
                 case pygame.MOUSEMOTION:
                     if self.mouse_held:
-                        # bresenham's line algorithm, adapted from C to Python (https://zingl.github.io/bresenham.html):
                         x0, y0 = self.mouse_df[0], self.mouse_df[1]
-                        dx, sx = abs(x1 - x0), 1 if x0 < x1 else -1
-                        dy, sy = -abs(y1 - y0), 1 if y0 < y1 else -1
-                        D = dy + dx
-                        while True:
-                            self._generate(x0, y0)
-                            if x0 == x1 and y0 == y1: break
-                            D2 = D*2
-                            if D2 >= dy:
-                                D += dy
-                                x0 += sx
-                            if D2 <= dx:
-                                D += dx
-                                y0 += sy
-                            
+                        Utility._bresenham_call(x0, y0, x1, y1, self._generate)
                 case pygame.MOUSEBUTTONUP:
                     self.mouse_held = False
             self.exts_dynamic['cursor'].obj.set_text(
