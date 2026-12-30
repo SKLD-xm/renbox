@@ -76,6 +76,22 @@ init python:
             
             for _ in range(particle_count):
                 idx = real[_]
+                if idx < 358202 and field_vy[idx] == 0x0 and ws[idx+600] != 0x0: # 599*598
+                    if ws[idx-1] == 0x0 and ws[idx+599] == 0x0:
+                        ws[idx-1] = ws[idx]
+                        ws[idx] = 0x0
+                        field_vy[idx-1] = 0
+                        field_vy[idx] = -0x80
+                        idx -= 1
+                        real[_] = idx
+                    if ws[idx+1] == 0x0 and ws[idx+601] == 0x0:
+                        ws[idx+1] = ws[idx]
+                        ws[idx] = 0x0
+                        field_vy[idx+1] = 0
+                        field_vy[idx] = -0x80
+                        idx += 1
+                        real[_] = idx     
+                # region fall
                 v = field_vy[idx] + GRAVITY
                 if v > 127:
                     v = 127
@@ -86,7 +102,7 @@ init python:
                 idx_0 = idx
                 current_element = ws[idx]
                 for n in range(jump):
-                    if idx >= 599*599:
+                    if idx >= 358801: # 599*599
                         v = 0x0
                         break
                     new_idx = idx + 600
@@ -101,6 +117,7 @@ init python:
                     field_vy[idx_0] = -0x80
                     real[_] = idx
                 field_vy[idx] = v
+                # endregion
                 
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
