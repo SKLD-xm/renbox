@@ -79,25 +79,25 @@ init python:
             
             for _ in range(particle_count):
                 idx = real[_]
-                # 0x1X logic for forming pyramids
+                # 0x1X/sandlikes
                 if (ws[idx] & 0xF0) == 0x10:
                     if idx < 358202 and field_vy[idx] == 0x0 and ws[idx+600] != 0x0: # 599*598
-                        if ws[idx-1] == 0x0 and ws[idx+599] == 0x0:
+                        x = idx % 600 
+                        if x > 0 and ws[idx-1] == 0x0 and ws[idx+599] == 0x0:
                             ws[idx-1] = ws[idx]
                             ws[idx] = 0x0
                             field_vy[idx-1] = 0
                             field_vy[idx] = -0x80
                             idx -= 1
                             real[_] = idx
-                        elif ws[idx+1] == 0x0 and ws[idx+601] == 0x0:
+                        elif x < 599 and ws[idx+1] == 0x0 and ws[idx+601] == 0x0:
                             ws[idx+1] = ws[idx]
                             ws[idx] = 0x0
                             field_vy[idx+1] = 0
                             field_vy[idx] = -0x80
                             idx += 1
                             real[_] = idx     
-                # 0x1X logic for gravity 
-                if (ws[idx] & 0xF0) == 0x10:
+                    # how 2 responb 2 grabity 
                     v = field_vy[idx] + GRAVITY
                     if v > 127:
                         v = 127
@@ -125,7 +125,7 @@ init python:
                         field_vy[idx_0] = -0x80
                         real[_] = idx
                     field_vy[idx] = v
-                
+
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
             self.width: int = w
@@ -205,6 +205,7 @@ init python:
             x1, y1 = x - (self.width//2 - 300), y - (self.height//2 - 300)
             in_bound: bool = 0 <= x1 < 600 and 0 <= y1 < 600
             if not in_bound:
+                self.mouse_held = False
                 return None
             match ev.type:
                 case pygame.MOUSEBUTTONDOWN:
