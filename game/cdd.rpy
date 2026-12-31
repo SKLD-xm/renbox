@@ -65,6 +65,7 @@ init python:
             idx: int = x + 600*y
             if idx < 599*599 and self.particle_count < self.MAX_PARTICLES and self.workspace[idx] == Powder.NONE:
                 self.field_vy[idx] = 0x0
+                self.field_vx[idx] = 0x0
                 self.workspace[idx] = (0xFF << 24) | (renpy.random.randint(200, 255) << 16) | (0x0 << 8) | Powder.POWDER
                 self.real[self.particle_count] = idx
                 self.particle_count += 1
@@ -72,10 +73,12 @@ init python:
         def _tick(self) -> None:
             ws = self.workspace
             field_vy = self.field_vy
+            field_vx = self.field_vx
             real = self.real
             particle_count = self.particle_count
             MASS = self.MASS
             GRAVITY = self.GRAVITY
+            FRICTION = 5
             
             for _ in range(particle_count):
                 idx = real[_]
@@ -98,34 +101,77 @@ init python:
                             idx += 1
                             real[_] = idx     
                     # how 2 responb 2 grabity 
-                    v = field_vy[idx] + GRAVITY
-                    if v > 127:
-                        v = 127
-                    jump = v >> MASS[ws[idx] & 0xFF]
-                    if jump <= 0:
-                        field_vy[idx] = v
+                    vy = field_vy[idx] + GRAVITY
+                    if vy > 127:
+                        vy = 127
+                    jump_y = vy >> MASS[ws[idx] & 0xFF]
+                    vx = field_vx[idx]
+                    if jump_y > 0:
+                        idx_0 = idx
+                        current_element = ws[idx]
+                        for n in range(jump_y):
+                            if idx >= 358801: # 599*599
+                                if vy > 64:
+                                    vx = round(0.45*vy*renpy.random.choice([-1, 1]))
+                                vy = 0x0
+                                break
+                            new_idx = idx + 600
+                            if ws[new_idx] == 0x0:
+                                idx = new_idx
+                            else:
+                                if vy > 64:
+                                    vx = round(0.15*vy*renpy.random.choice([-1, 1]))
+                                vy = field_vy[new_idx]
+                                if vy < 0x0:
+                                    vy = 0x0
+                                break
+                        if idx != idx_0:
+                            ws[idx] = current_element
+                            ws[idx_0] = 0x0
+                            field_vy[idx_0] = -0x80
+                            field_vx[idx_0] = 0
+                            real[_] = idx
+                    field_vx[idx] = vx
+                    field_vy[idx] = vy
+                    # friction
+                    if vx == 0:
                         continue
-                    idx_0 = idx
-                    current_element = ws[idx]
-                    for n in range(jump):
-                        if idx >= 358801: # 599*599
-                            v = 0x0
-                            break
-                        new_idx = idx + 600
-                        if ws[new_idx] == 0x0:
-                            idx = new_idx
-                        else:
-                            v = field_vy[new_idx]
-                            if v < 0:
-                                v = 0
-                            break
-                    if idx != idx_0:
-                        ws[idx] = current_element
-                        ws[idx_0] = 0x0
-                        field_vy[idx_0] = -0x80
-                        real[_] = idx
-                    field_vy[idx] = v
-
+                    sx = 1 if vx > 0 else -1
+                    vx = abs(vx) - 5
+                    if vx < 0:
+                        vx = 0
+                    jump_x = abs(vx) >> 4
+                    if jump_x > 0:
+                        idx_0 = idx
+                        current_element = ws[idx]
+                        for n in range(jump_x):
+                            x = idx % 600 
+                            if (sx > 0 and x >= 599) or (sx < 0 and x <= 0): # 599*599
+                                vx = 0
+                                break
+                            new_idx = idx + (1 * sx)
+                            if ws[new_idx] == 0x0:
+                                idx = new_idx
+                            else:
+                                vx = 0
+                                if vx < 0x0:
+                                    vx = 0x0
+                                break
+                        if idx != idx_0:
+                            ws[idx] = current_element
+                            ws[idx_0] = 0x0
+                            field_vx[idx_0] = 0
+                            field_vy[idx] = field_vy[idx_0]
+                            field_vy[idx_0] = -0x80
+                            real[_] = idx
+                    field_vx[idx] = vx * sx
+                    '''
+                    ws[new_idx] = ws[idx]
+                    ws[idx] = 0x0
+                    field_vx[new_idx] = vx * sx
+                    vx = -0x80
+                    real[_] = new_idx
+                    '''
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
             self.width: int = w
@@ -165,13 +211,13 @@ init python:
             self.exts_dynamic: dict[str, External] = {
                 k: v for k, v in self.exts.items() if not v.static
             } 
-
-            
+    
             self.workbuffer: bytearray = bytearray(600*600*4)
             
             self.workspace: memoryview = memoryview(self.workbuffer).cast('I')
             self.real: memoryview = memoryview(bytearray(self.MAX_PARTICLES*4)).cast('I')
             self.field_vy = array.array('b', [-128] * 360_000)
+            self.field_vx = array.array('b', [0] * 360_000)
             
             ## input variables
             self.mouse_held: bool = False
