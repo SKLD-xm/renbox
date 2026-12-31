@@ -4,6 +4,7 @@ init python:
     import math
     import pygame
     import array
+    import struct
 
     config.gl_resize = False
     config.nearest_neighbor = True
@@ -21,6 +22,9 @@ init python:
         uvec4 unpacked = uvec4(round(raw * 255.0));
         vec4 color = vec4(0.0);  
         switch (unpacked.r) {
+            case 0x01u: // BOUNDING_BOX
+                color = vec4(1.0, 1.0, 1.0, 1.0);
+                break;
             case 0x11u: // POWDER
                 color = vec4(1.0, 0.8 * raw.b, 0.4, 1.0);
                 break;
@@ -40,6 +44,7 @@ init python:
 
     class Powder(IntEnum):
         NONE = 0x00
+        BOUNDING_BOX = 0x01
         POWDER = 0x11
 
     class Utility():
@@ -77,8 +82,8 @@ init python:
             real = self.real
             particle_count = self.particle_count
             MASS = self.MASS
+            FRICTION = self.FRICTION
             GRAVITY = self.GRAVITY
-            FRICTION = 5
             
             for _ in range(particle_count):
                 idx = real[_]
@@ -111,17 +116,21 @@ init python:
                         current_element = ws[idx]
                         for n in range(jump_y):
                             if idx >= 358801: # 599*599
-                                if vy > 64:
-                                    vx = round(0.45*vy*renpy.random.choice([-1, 1]))
+                                if vy > 24:
+                                    vx = round(0.5*vy*renpy.random.choice([-1, 1]))
                                 vy = 0x0
                                 break
                             new_idx = idx + 600
                             if ws[new_idx] == 0x0:
                                 idx = new_idx
                             else:
-                                if vy > 64:
-                                    vx = round(0.15*vy*renpy.random.choice([-1, 1]))
-                                vy = field_vy[new_idx]
+                                vy_next = field_vy[new_idx]
+                                if vy_next < 0:
+                                    vy_next = 0
+                                if vy > 24:
+                                    dvy = vy - vy_next
+                                    vx = round(0.25*dvy*renpy.random.choice([-1, 1]))
+                                vy = vy_next
                                 if vy < 0x0:
                                     vy = 0x0
                                 break
@@ -137,10 +146,10 @@ init python:
                     if vx == 0:
                         continue
                     sx = 1 if vx > 0 else -1
-                    vx = abs(vx) - 5
+                    vx = abs(vx) - FRICTION[ws[idx+600] & 0xFF]
                     if vx < 0:
                         vx = 0
-                    jump_x = abs(vx) >> 4
+                    jump_x = abs(vx) >> 3
                     if jump_x > 0:
                         idx_0 = idx
                         current_element = ws[idx]
@@ -165,13 +174,7 @@ init python:
                             field_vy[idx_0] = -0x80
                             real[_] = idx
                     field_vx[idx] = vx * sx
-                    '''
-                    ws[new_idx] = ws[idx]
-                    ws[idx] = 0x0
-                    field_vx[new_idx] = vx * sx
-                    vx = -0x80
-                    real[_] = new_idx
-                    '''
+
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
             self.width: int = w
@@ -185,6 +188,10 @@ init python:
             # material properties #
             self.MASS = bytearray(256)
             self.MASS[Powder.POWDER & 0xFF] = 4
+            self.FRICTION = bytearray(256)
+            self.FRICTION[Powder.POWDER & 0xFF] = 2
+            self.FRICTION[Powder.NONE & 0xFF] = 0
+            self.FRICTION[Powder.BOUNDING_BOX & 0xFF] = 5
 
             self.exts: dict[str, External] = {
                 'info': External(
@@ -201,7 +208,6 @@ init python:
             }
 
             self.cache_ext: renpy.Render = renpy.Render(w, h)
-            self.cache_ext.canvas().rect('#FFF', pygame.Rect(w/2 - 300, h/2 - 300, 600, 600), 1)
 
             for _ in self.exts.values():
                 if _.static:
@@ -213,8 +219,11 @@ init python:
             } 
     
             self.workbuffer: bytearray = bytearray(600*600*4)
-            
             self.workspace: memoryview = memoryview(self.workbuffer).cast('I')
+            for _ in range(360000):
+                if _ % 600 == 0 or _ % 600 == 599 or 0 < _ < 600 or 599*600 <= _ <= 600*600:
+                    self.workspace[_] = (0xFF << 24) | 0x01
+
             self.real: memoryview = memoryview(bytearray(self.MAX_PARTICLES*4)).cast('I')
             self.field_vy = array.array('b', [-128] * 360_000)
             self.field_vx = array.array('b', [0] * 360_000)
