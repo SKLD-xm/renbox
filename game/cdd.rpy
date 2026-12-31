@@ -116,8 +116,8 @@ init python:
                         current_element = ws[idx]
                         for n in range(jump_y):
                             if idx >= 358801: # 599*599
-                                if vy > 24:
-                                    vx = round(0.5*vy*renpy.random.choice([-1, 1]))
+                                if vy > 48:
+                                    vx += round(0.35*vy*renpy.random.choice([-1, 1]))
                                 vy = 0x0
                                 break
                             new_idx = idx + 600
@@ -129,7 +129,7 @@ init python:
                                     vy_next = 0
                                 if vy > 24:
                                     dvy = vy - vy_next
-                                    vx = round(0.25*dvy*renpy.random.choice([-1, 1]))
+                                    vx += round(0.25*dvy*renpy.random.choice([-1, 1]))
                                 vy = vy_next
                                 if vy < 0x0:
                                     vy = 0x0
@@ -162,11 +162,21 @@ init python:
                             if ws[new_idx] == 0x0:
                                 idx = new_idx
                             else:
-                                vx = 0
+                                vx //= 3
+                                field_vx[new_idx] += vx // 2 
                                 if vx < 0x0:
                                     vx = 0x0
                                 break
+                        push = idx-600+sx
                         if idx != idx_0:
+                            ws[idx] = current_element
+                            ws[idx_0] = 0x0
+                            field_vx[idx_0] = 0
+                            field_vy[idx] = field_vy[idx_0]
+                            field_vy[idx_0] = -0x80
+                            real[_] = idx
+                        elif vx > 17 and ws[push] == 0x0:
+                            idx = push
                             ws[idx] = current_element
                             ws[idx_0] = 0x0
                             field_vx[idx_0] = 0
@@ -288,7 +298,8 @@ screen game:
         w=1920,
         h=1080
     ):
-        align(0.5, 0.5)
+        zoom(2)
+        align(0.5, 0.75)
 
 label before_main_menu:
     call screen game
