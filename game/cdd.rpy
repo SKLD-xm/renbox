@@ -18,10 +18,10 @@ init python:
     ''', fragment_300='''
         ivec2 P = ivec2(v_tex_coord * lod);
         vec4 raw = texelFetch(tex0, P, 0);
-        uvec4 unpacked = uvec4(round(raw) * 255);
+        uvec4 unpacked = uvec4(round(raw * 255.0));
         vec4 color = vec4(0.0);  
         switch (unpacked.r) {
-            case 0xFFu: // POWDER
+            case 0x11u: // POWDER
                 color = vec4(1.0, 0.8 * raw.b, 0.4, 1.0);
                 break;
         }
@@ -35,9 +35,12 @@ init python:
         static: bool
         isRightAligned: bool = False
 
+    ## element groups ##
+    # 1: Sandlike powders
+
     class Powder(IntEnum):
         NONE = 0x00
-        POWDER = 0xFF
+        POWDER = 0x11
 
     class Utility():
         # Bresenham's line algorithm, adapted from C to Python (https://zingl.github.io/bresenham.html):    
@@ -60,12 +63,11 @@ init python:
     class RenboxDisplayable(renpy.Displayable):
         def _generate(self, x: int, y: int) -> None:
             idx: int = x + 600*y
-            if self.particle_count >= self.MAX_PARTICLES or self.workspace[idx] != Powder.NONE:
-                return
-            self.field_vy[idx] = 0x0
-            self.workspace[idx] = (Powder.POWDER << 24) | (renpy.random.randint(200, 255) << 16) | (0x0 << 8) | 0xFF
-            self.real[self.particle_count] = idx
-            self.particle_count += 1
+            if idx < 599*599 and self.particle_count < self.MAX_PARTICLES and self.workspace[idx] == Powder.NONE:
+                self.field_vy[idx] = 0x0
+                self.workspace[idx] = (0xFF << 24) | (renpy.random.randint(200, 255) << 16) | (0x0 << 8) | Powder.POWDER
+                self.real[self.particle_count] = idx
+                self.particle_count += 1
         
         def _tick(self) -> None:
             ws = self.workspace
@@ -77,50 +79,52 @@ init python:
             
             for _ in range(particle_count):
                 idx = real[_]
-                if idx < 358202 and field_vy[idx] == 0x0 and ws[idx+600] != 0x0: # 599*598
-                    if ws[idx-1] == 0x0 and ws[idx+599] == 0x0:
-                        ws[idx-1] = ws[idx]
-                        ws[idx] = 0x0
-                        field_vy[idx-1] = 0
-                        field_vy[idx] = -0x80
-                        idx -= 1
+                # 0x1X logic for forming pyramids
+                if (ws[idx] & 0xF0) == 0x10:
+                    if idx < 358202 and field_vy[idx] == 0x0 and ws[idx+600] != 0x0: # 599*598
+                        if ws[idx-1] == 0x0 and ws[idx+599] == 0x0:
+                            ws[idx-1] = ws[idx]
+                            ws[idx] = 0x0
+                            field_vy[idx-1] = 0
+                            field_vy[idx] = -0x80
+                            idx -= 1
+                            real[_] = idx
+                        elif ws[idx+1] == 0x0 and ws[idx+601] == 0x0:
+                            ws[idx+1] = ws[idx]
+                            ws[idx] = 0x0
+                            field_vy[idx+1] = 0
+                            field_vy[idx] = -0x80
+                            idx += 1
+                            real[_] = idx     
+                # 0x1X logic for gravity 
+                if (ws[idx] & 0xF0) == 0x10:
+                    v = field_vy[idx] + GRAVITY
+                    if v > 127:
+                        v = 127
+                    jump = v >> MASS[ws[idx] & 0xFF]
+                    if jump <= 0:
+                        field_vy[idx] = v
+                        continue
+                    idx_0 = idx
+                    current_element = ws[idx]
+                    for n in range(jump):
+                        if idx >= 358801: # 599*599
+                            v = 0x0
+                            break
+                        new_idx = idx + 600
+                        if ws[new_idx] == 0x0:
+                            idx = new_idx
+                        else:
+                            v = field_vy[new_idx]
+                            if v < 0:
+                                v = 0
+                            break
+                    if idx != idx_0:
+                        ws[idx] = current_element
+                        ws[idx_0] = 0x0
+                        field_vy[idx_0] = -0x80
                         real[_] = idx
-                    elif ws[idx+1] == 0x0 and ws[idx+601] == 0x0:
-                        ws[idx+1] = ws[idx]
-                        ws[idx] = 0x0
-                        field_vy[idx+1] = 0
-                        field_vy[idx] = -0x80
-                        idx += 1
-                        real[_] = idx     
-                # region fall
-                v = field_vy[idx] + GRAVITY
-                if v > 127:
-                    v = 127
-                jump = v >> MASS[ws[idx] & 0xFF]
-                if jump <= 0:
                     field_vy[idx] = v
-                    continue
-                idx_0 = idx
-                current_element = ws[idx]
-                for n in range(jump):
-                    if idx >= 358801: # 599*599
-                        v = 0x0
-                        break
-                    new_idx = idx + 600
-                    if ws[new_idx] == 0x0:
-                        idx = new_idx
-                    else:
-                        v = field_vy[new_idx]
-                        if v < 0:
-                            v = 0
-                        break
-                if idx != idx_0:
-                    ws[idx] = current_element
-                    ws[idx_0] = 0x0
-                    field_vy[idx_0] = -0x80
-                    real[_] = idx
-                field_vy[idx] = v
-                # endregion
                 
         def __init__(self, w: int, h: int, **kwargs):
             super(RenboxDisplayable, self).__init__(**kwargs)
