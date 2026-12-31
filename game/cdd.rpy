@@ -298,8 +298,7 @@ screen game:
         w=1920,
         h=1080
     ):
-        zoom(2)
-        align(0.5, 0.75)
+        align(0.5, 0.5)
 
 label before_main_menu:
     call screen game
